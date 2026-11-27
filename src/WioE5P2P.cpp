@@ -20,9 +20,13 @@ WioE5P2P::WioE5P2P(Stream &serialPort) : _serial(serialPort) {
   }
 }
 
-void WioE5P2P::begin(uint16_t freqMHz, WioSpreadingFactor sf, WioTxPower txPower, Stream *debugPort) {
+bool WioE5P2P::begin(uint16_t freqMHz, WioSpreadingFactor sf, WioTxPower txPower, Stream *debugPort) {
   _debug = debugPort;
   wakeUp(); // Ensure module is awake in case the MCU was reset while Wio-E5 slept
+  // Warten, bis das Modul auf AT-Befehle reagiert (max. 3 Sekunden)
+  if (!waitForReady(3000)) {
+    return false; // Abbruch, falls Modul nicht erreichbar
+  }
 
   if (_debug) {
     _debug->println(F("=== Wio-E5 P2P Initialization ==="));
@@ -49,6 +53,8 @@ void WioE5P2P::begin(uint16_t freqMHz, WioSpreadingFactor sf, WioTxPower txPower
   if (_debug) {
     _debug->println(F("=== Initialization Complete ==="));
   }
+
+  return true;
 }
 
 void WioE5P2P::sleep() {
@@ -285,6 +291,41 @@ void WioE5P2P::parseLine(const char* line) {
     }
   }
 }
+
+bool WioE5P2P::waitForReady(uint16_t timeoutMs) {
+    uint32_t start = millis();
+    
+    while (millis() - start < timeoutMs) {
+        // 1. Alten Datenmüll aus dem Empfangspuffer löschen
+        while (_serial.available()) {
+            _serial.read();
+        }
+
+        // 2. Test-Befehl senden (weckt auch aus AT+LOWPOWER auf)
+        _serial.print("AT\r\n");
+        
+        // 3. Kurz auf Antwort warten (max. 250 ms pro Versuch)
+        uint32_t cmdStart = millis();
+        String response = "";
+        while (millis() - cmdStart < 250) {
+            while (_serial.available()) {
+                char c = (char)_serial.read();
+                response += c;
+            }
+            if (response.indexOf("+AT: OK") != -1 || response.indexOf("OK") != -1) {
+                if (_debug) _debug->println(F("[WioE5] Modul ist betriebsbereit."));
+                return true;
+            }
+        }
+        
+        if (_debug) _debug->println(F("[WioE5] Keine Antwort, neuer Versuch..."));
+        delay(200);
+    }
+
+    if (_debug) _debug->println(F("[WioE5] FEHLER: Modul antwortet nicht (Timeout)!"));
+    return false;
+}
+
 
 uint8_t WioE5P2P::getLastSensorId() { return _lastId; }
 WioDataType WioE5P2P::getLastDataType() { return _lastType; }

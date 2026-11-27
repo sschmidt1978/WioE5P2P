@@ -49,10 +49,8 @@ class WioE5P2P {
     WioE5P2P(Stream &serialPort);
 
     // Initializes P2P test mode with frequency (MHz), spreading factor, and TX power
-    void begin(uint16_t freqMHz = 868, 
-               WioSpreadingFactor sf = WIO_SF7, 
-               WioTxPower txPower = WIO_PWR_14DBM, 
-               Stream *debugPort = nullptr);
+    // Rückgabewert auf bool ändern (true = Modul bereit, false = Fehler/Timeout)
+    bool begin(uint16_t freqMHz, WioSpreadingFactor sf, WioTxPower txPower, Stream* debugPort = nullptr);
 
     // Transmit functions for 1-, 2-, and 4-byte integers as well as 4-byte floats
     void send8(uint8_t sensorId, uint8_t value);
@@ -107,6 +105,7 @@ class WioE5P2P {
     void logResponse(uint16_t timeoutMs);
     void prepareTx();
     void updateTracker(uint8_t sensorId);
+    bool waitForReady(uint16_t timeoutMs = 3000);
 };
 
 #endif
